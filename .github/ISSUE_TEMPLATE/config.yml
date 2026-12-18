@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security issue
+    url: https://github.com/aL0NEW0LF/car-scanner-desktop/security/advisories/new
+    about: Write-guard bypasses, data leaks, updater issues. Please report these privately, not as an issue.
+  - name: Android app and Kotlin OBD library
+    url: https://github.com/aL0NEW0LF/obd-kotlin
+    about: Issues with the Android version belong in its own repository.

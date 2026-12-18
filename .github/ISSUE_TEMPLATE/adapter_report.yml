@@ -1,0 +1,71 @@
+name: Adapter or car test report
+description: Tell us how the app or library worked with your car and adapter, including "it works".
+labels: [compatibility]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Results from real cars and adapters help a lot, good or bad. **Redact your VIN.**
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Works
+        - Partly works
+        - Doesn't connect
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection
+      options:
+        - USB (serial)
+        - Bluetooth Classic (COM port / rfcomm)
+        - Bluetooth LE
+        - Wi-Fi
+    validations:
+      required: true
+  - type: input
+    id: adapter
+    attributes:
+      label: Adapter
+      description: Brand or listing name, and the version it reports (ATI).
+    validations:
+      required: true
+  - type: input
+    id: car
+    attributes:
+      label: Car
+      description: Make, model, year, engine.
+    validations:
+      required: true
+  - type: input
+    id: protocol
+    attributes:
+      label: Protocol
+      description: As shown by the app once connected.
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App or library version, or commit
+  - type: textarea
+    id: replies
+    attributes:
+      label: Adapter replies
+      description: >-
+        The replies to ATZ, ATI and 0100 (and ATDP if connected), from the app's console or your own code. Clone
+        adapters are often quirky, and their exact replies help a lot.
+      render: text
+  - type: textarea
+    id: notes
+    attributes:
+      label: What worked and what didn't
+      description: Live values, fault codes, readiness, freeze frame, trip recording...

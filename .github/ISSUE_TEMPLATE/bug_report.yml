@@ -1,0 +1,71 @@
+name: Bug report
+description: Something doesn't work as expected in the app or the library.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Redact your VIN** in everything you paste (it is personal data in the EU).
+        For a way to bypass the write guard or another security issue, don't open an issue: see SECURITY.md.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Connecting to the adapter
+        - Live values / dashboard
+        - Fault codes
+        - Trips
+        - Console
+        - Updates and installation
+        - Library (obdii), used directly
+        - Other / not sure
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Connect to ...
+        2. Open ...
+        3. ...
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: e.g. app 0.1.0, obdii 0.1.0, or commit dd23f35
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: e.g. Windows 11 24H2 x64, Ubuntu 24.04 (Wayland), macOS 15 (Apple silicon)
+    validations:
+      required: true
+  - type: input
+    id: adapter
+    attributes:
+      label: Adapter
+      description: Brand or listing name, version it reports (ATI), and how it is connected (USB, Bluetooth COM port, Bluetooth LE, Wi-Fi).
+      placeholder: e.g. ELM327 v1.5 USB clone, COM4
+  - type: input
+    id: car
+    attributes:
+      label: Car
+      description: Make, model, year, engine, and the protocol the app shows. "Simulator" if you used it.
+      placeholder: e.g. SEAT Ibiza 2012 1.2 petrol, ISO 15765-4 CAN 11/500
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant console output or log lines. Redact the VIN.
+      render: text
