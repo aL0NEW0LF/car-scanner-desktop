@@ -1,0 +1,129 @@
+name: CI
+
+# Format, lint and tests on Windows, Linux and macOS, plus the obdii library's
+# release checks, on every push to main and every pull request. Both release
+# workflows call it too, so a tag is never released without passing it.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Keep in step with rust-version in obd/Cargo.toml.
+  OBD_MSRV: "1.85"
+
+jobs:
+  fmt:
+    name: Format
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      # rust-toolchain.toml pins the version; rustup installs it here.
+      - name: Toolchain
+        run: rustup toolchain install
+
+      - run: cargo fmt --all --check
+
+  check:
+    name: Clippy and tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      # Let every platform finish: a failure on one says nothing about the others.
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Linux system libraries
+        if: runner.os == 'Linux'
+        run: sh scripts/install-linux-deps.sh
+
+      - name: Toolchain
+        run: rustup toolchain install
+
+      # The first build compiles the whole GPUI stack: caching it saves most of the time.
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Tests
+        run: cargo test --workspace --locked
+
+  obd:
+    name: obdii library
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Toolchains
+        run: |
+          rustup toolchain install
+          rustup toolchain install "$OBD_MSRV" --profile minimal
+
+      - uses: Swatinem/rust-cache@v2
+
+      # Released on its own: it must never pull in the app or GPUI.
+      - name: Independent of the app
+        run: |
+          tree="$(cargo tree -p obdii -e normal,build --locked)"
+          echo "$tree"
+          if echo "$tree" | grep -qE 'car-scanner|gpui'; then
+            echo "::error::obdii depends on the app or on GPUI."
+            exit 1
+          fi
+
+      - name: Minimum supported Rust version
+        run: cargo "+$OBD_MSRV" check -p obdii --locked
+
+      # docs.rs is the library's documentation: broken links fail here.
+      - name: Docs
+        run: cargo doc -p obdii --no-deps --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+      # Packages and builds the crate as crates.io would, so a broken package
+      # shows up here and not when a tag is pushed.
+      - name: Package
+        run: cargo publish -p obdii --dry-run --locked
+
+  licenses:
+    name: Third-party licenses
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Toolchain
+        run: rustup toolchain install
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+
+      # Fails when a dependency uses a license not accepted in about.toml.
+      - name: Generate
+        run: cargo about generate --locked -m app/Cargo.toml about.hbs -o THIRD_PARTY_LICENSES.html
+
+      # The app release workflow puts it in every archive.
+      - uses: actions/upload-artifact@v5
+        with:
+          name: third-party-licenses
+          path: THIRD_PARTY_LICENSES.html
+          if-no-files-found: error
+          retention-days: 7

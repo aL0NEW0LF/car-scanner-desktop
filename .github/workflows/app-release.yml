@@ -1,0 +1,260 @@
+name: App release
+
+# Builds the app for every supported platform and publishes the archives as a
+# GitHub Release when a tag app-vX.Y.Z is pushed. The tag must match `version`
+# in app/Cargo.toml. See "Releasing the app" in CONTRIBUTING.md.
+#
+# The archive names are a contract with the in-app updater, which picks the
+# asset for its platform by target triple:
+#   car-scanner-<version>-<target>.zip     (Windows: car-scanner.exe;
+#                                           macOS: Car Scanner.app)
+#   car-scanner-<version>-<target>.tar.gz  (Linux: car-scanner)
+# each holding one folder of the same name, plus SHA256SUMS, which it checks
+# before installing. Don't rename them.
+# App releases are marked "latest" on GitHub; library releases (obd-v*) never
+# are, so the updater can rely on the latest release being the app's.
+on:
+  push:
+    tags: ['app-v*']
+
+# Never cancel a release half way through.
+concurrency:
+  group: app-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    name: Check the tag matches app/Cargo.toml
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - id: version
+        run: |
+          tag_version="${GITHUB_REF_NAME#app-v}"
+          # The first `version =` line of the manifest is the package's.
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' app/Cargo.toml | head -1)"
+          if [ "$tag_version" != "$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version = \"$version\" in app/Cargo.toml."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  ci:
+    name: CI
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build (${{ matrix.target }})
+    needs: [version, ci]
+    runs-on: ${{ matrix.os }}
+    # Windows waits for the signing request to be approved by hand in SignPath.
+    timeout-minutes: ${{ matrix.timeout || 60 }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { target: x86_64-pc-windows-msvc, os: windows-latest, timeout: 240 }
+          - { target: aarch64-pc-windows-msvc, os: windows-11-arm, timeout: 240 }
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-24.04 }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm }
+          - { target: aarch64-apple-darwin, os: macos-latest }
+          # Intel Macs: cross-compiled on the Apple silicon runner.
+          - { target: x86_64-apple-darwin, os: macos-latest }
+    env:
+      TARGET: ${{ matrix.target }}
+      VERSION: ${{ needs.version.outputs.version }}
+      NAME: car-scanner-${{ needs.version.outputs.version }}-${{ matrix.target }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Linux system libraries
+        if: runner.os == 'Linux'
+        run: sh scripts/install-linux-deps.sh
+
+      # The Arm runner images don't all ship rustup.
+      - name: Install rustup if missing
+        run: |
+          if command -v rustup >/dev/null; then exit 0; fi
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            curl -sSfL -o "$RUNNER_TEMP/rustup-init.exe" \
+              "https://static.rust-lang.org/rustup/dist/$TARGET/rustup-init.exe"
+            "$RUNNER_TEMP/rustup-init.exe" -y --default-toolchain none --profile minimal
+            echo "$USERPROFILE\\.cargo\\bin" >> "$GITHUB_PATH"
+          else
+            curl -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none --profile minimal
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Toolchain
+        run: |
+          rustup toolchain install
+          rustup target add "$TARGET"
+
+      # Read-only: a release build should not write the cache CI builds reuse.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+          save-if: false
+
+      - name: Build
+        run: cargo build -p car-scanner --release --locked --target "$TARGET"
+
+      # Generated once by CI (job "Third-party licenses") for every platform.
+      - uses: actions/download-artifact@v5
+        with:
+          name: third-party-licenses
+
+      # Windows: signed through SignPath (see CONTRIBUTING.md, "Windows
+      # signing"). Off until the repository variable SIGNPATH_PROJECT_SLUG is
+      # set; until then the executable ships unsigned.
+      - name: Upload the unsigned executable for signing
+        id: unsigned
+        if: runner.os == 'Windows' && vars.SIGNPATH_PROJECT_SLUG != ''
+        uses: actions/upload-artifact@v5
+        with:
+          name: unsigned-${{ matrix.target }}
+          path: target/${{ matrix.target }}/release/car-scanner.exe
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Sign with SignPath
+        if: steps.unsigned.outcome == 'success'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          # Each release is approved by hand in SignPath: leave time for it.
+          wait-for-completion-timeout-in-seconds: 10800
+          output-artifact-directory: signed
+
+      - name: Check the Windows signature
+        if: steps.unsigned.outcome == 'success'
+        shell: pwsh
+        run: |
+          $signature = Get-AuthenticodeSignature signed/car-scanner.exe
+          $signature | Format-List Status, StatusMessage, SignerCertificate
+          if ($signature.Status -ne 'Valid') { throw 'car-scanner.exe is not validly signed.' }
+          Copy-Item signed/car-scanner.exe "target/$env:TARGET/release/car-scanner.exe" -Force
+
+      # macOS: an app bundle, ad-hoc signed, or signed with a Developer ID and
+      # notarized once the Apple secrets exist (see packaging/macos/sign.sh).
+      - name: Bundle and sign the macOS app
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p "dist/$NAME"
+          sh packaging/macos/bundle.sh "target/$TARGET/release/car-scanner" "$VERSION" "dist/$NAME" \
+            LICENSE THIRD_PARTY_LICENSES.html
+          sh packaging/macos/sign.sh "dist/$NAME/Car Scanner.app"
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+
+      # Every archive holds one folder: the app, LICENSE, README.md and
+      # THIRD_PARTY_LICENSES.html. Layout and names are read by the updater.
+      - name: Package
+        run: |
+          mkdir -p "dist/$NAME"
+          case "$RUNNER_OS" in
+            Windows) cp "target/$TARGET/release/car-scanner.exe" "dist/$NAME/" ;;
+            Linux) cp "target/$TARGET/release/car-scanner" "dist/$NAME/" ;;
+            macOS) ;; # Car Scanner.app is already there.
+          esac
+          cp LICENSE README.md THIRD_PARTY_LICENSES.html "dist/$NAME/"
+          cd dist
+          case "$RUNNER_OS" in
+            Windows) 7z a -tzip "$NAME.zip" "$NAME" >/dev/null ;;
+            # ditto keeps the bundle's signature and metadata intact.
+            macOS) ditto -c -k --keepParent "$NAME" "$NAME.zip" ;;
+            Linux) tar -czf "$NAME.tar.gz" "$NAME" ;;
+          esac
+          rm -r "$NAME"
+          ls -l
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: release-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish the GitHub Release
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # To create the GitHub Release.
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The previous app-v* tag, for the release notes.
+          fetch-depth: 0
+
+      # Only the archives: the run also holds the license notices and the
+      # unsigned Windows executables.
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: dist
+        run: |
+          sha256sum car-scanner-* > SHA256SUMS
+          cat SHA256SUMS
+
+      # A version with a pre-release part (1.0.0-rc.1) is published as a
+      # pre-release, never "latest": the updater only offers full releases.
+      # Notes list the changes since the previous app release, not since the
+      # last library release.
+      - name: Create the release
+        run: |
+          set -- --latest
+          case "$VERSION" in *-*) set -- --latest=false --prerelease ;; esac
+          previous="$(git describe --tags --abbrev=0 --match 'app-v*' "$GITHUB_REF_NAME^" 2>/dev/null || true)"
+          if [ -n "$previous" ]; then set -- "$@" --notes-start-tag "$previous"; fi
+          cat > notes.md <<'EOF'
+          Download the archive for your system, extract it and run the app: `car-scanner.exe` on
+          Windows, `Car Scanner.app` on macOS (move it to Applications), `car-scanner` on Linux.
+          Check the download against `SHA256SUMS` if you like. Once installed, the app offers new
+          versions itself.
+
+          **First launch.** If Windows shows "Windows protected your PC", choose *More info* then
+          *Run anyway*. If macOS says it can't check the app for malicious software, open System
+          Settings > Privacy & Security and choose *Open Anyway* (needed once).
+
+          Third-party licenses: `THIRD_PARTY_LICENSES.html` in each archive.
+          EOF
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --verify-tag \
+            --title "Car Scanner $VERSION" \
+            --notes-file notes.md \
+            --generate-notes \
+            "$@"
+        env:
+          GH_TOKEN: ${{ github.token }}

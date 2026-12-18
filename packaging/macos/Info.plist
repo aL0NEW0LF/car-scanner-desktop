@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Template for Car Scanner.app/Contents/Info.plist, filled in by bundle.sh.
+     @VERSION@ is the app version without its pre-release part: macOS only
+     accepts numbers there (0.2.0-rc.1 becomes 0.2.0). -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>Car Scanner</string>
+	<key>CFBundleName</key>
+	<string>Car Scanner</string>
+	<key>CFBundleExecutable</key>
+	<string>car-scanner</string>
+	<!-- Same identifier as the Android app. Never change it: macOS keys the
+	     user's permissions (Bluetooth, local network) and settings to it. -->
+	<key>CFBundleIdentifier</key>
+	<string>io.github.al0new0lf.carscanner</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>@VERSION@</string>
+	<key>CFBundleVersion</key>
+	<string>@VERSION@</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>11.0</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.utilities</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>Licensed under the Apache License 2.0.</string>
+	<!-- Without these, macOS ends the app the first time it uses Bluetooth or
+	     the local network. -->
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Car Scanner uses Bluetooth to connect to your OBD-II adapter.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Car Scanner connects to Wi-Fi OBD-II adapters on your local network.</string>
+</dict>
+</plist>

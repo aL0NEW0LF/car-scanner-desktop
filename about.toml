@@ -1,0 +1,35 @@
+# cargo-about: the third-party license notices shipped in every release archive
+# (THIRD_PARTY_LICENSES.html), see CONTRIBUTING.md § Dependencies.
+# CI fails when a dependency uses a license not accepted below.
+
+# Every platform the app is released for: notices cover all their dependencies.
+targets = [
+    "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+]
+# Only what ships in the binary.
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+# The app itself (publish = false) is covered by LICENSE.
+private = { ignore = true }
+
+# Permissive licenses, plus MPL-2.0 (file-level copyleft: fine for unmodified
+# dependencies; modified MPL files would have to stay MPL). Add a license here
+# only after checking it allows shipping in an Apache-2.0 app; never a
+# GPL-family license.
+accepted = [
+    "Apache-2.0",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "CC0-1.0",
+    "Unicode-3.0",
+    "MPL-2.0",
+]
