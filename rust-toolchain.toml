@@ -1,0 +1,7 @@
+# Same toolchain locally and in CI. rustup installs it on the first `cargo`.
+# No `targets` list: each machine gets its host target; the release workflow
+# adds the cross targets it needs.
+[toolchain]
+channel = "1.99.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

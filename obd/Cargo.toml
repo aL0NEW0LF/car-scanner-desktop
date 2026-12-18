@@ -1,0 +1,24 @@
+[package]
+name = "obdii"
+version = "0.1.0"
+description = "OBD-II over ELM327-compatible adapters (USB, Bluetooth, Wi-Fi), built for the quirks of cheap clones"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+# Lower than the app's toolchain, so the library works for more users. CI
+# checks it (job "obdii library"); raise it only when a dependency needs to.
+rust-version = "1.85"
+readme = "README.md"
+keywords = ["obd", "obd2", "elm327", "automotive", "diagnostics"]
+categories = ["hardware-support"]
+# Only what users need: keep tests data and the app out of the package.
+include = ["src/**/*.rs", "README.md", "LICENSE"]
+
+# This crate must never depend on the app (or on GPUI): it is released on its
+# own to crates.io, see CONTRIBUTING.md.
+[dependencies]
+
+[lints.rust]
+# Every public item is documented (docs.rs is the library's documentation).
+missing_docs = "warn"
+unsafe_code = "forbid"

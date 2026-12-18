@@ -1,0 +1,13 @@
+/target
+# Release packaging output and generated license notices
+/dist/
+/THIRD_PARTY_LICENSES.html
+# Standards documents are copyrighted: keep them out of the repo
+*.pdf
+# Session logs and trip files saved while testing: they can hold the VIN
+/session-logs/
+/trips/
+# Editors and OS
+/.idea/
+/.vscode/
+.DS_Store

@@ -1,0 +1,22 @@
+[package]
+name = "car-scanner"
+version = "0.1.0"
+description = "Desktop OBD-II scanner for ELM327-compatible adapters"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version = "1.99"
+# An application: never published to crates.io. Releases are GitHub Releases
+# archives (tag app-vX.Y.Z), see CONTRIBUTING.md.
+publish = false
+
+[dependencies]
+gpui-kit = "0.9.1"
+obdii = { path = "../obd" }
+
+[build-dependencies]
+# Embeds the Windows version information, see build.rs.
+embed-resource = "3"
+
+[dev-dependencies]
+gpui-kit = { version = "0.9.1", features = ["test-support"] }
