@@ -78,12 +78,14 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      # Released on its own: it must never pull in the app or GPUI.
+      # Released on its own: it must never pull in the app or GPUI. Compares
+      # package names only: the tree also prints paths, and the checkout
+      # folder (car-scanner-desktop) would match.
       - name: Independent of the app
         run: |
-          tree="$(cargo tree -p obdii -e normal,build --locked)"
-          echo "$tree"
-          if echo "$tree" | grep -qE 'car-scanner|gpui'; then
+          cargo tree -p obdii -e normal,build --locked
+          names="$(cargo tree -p obdii -e normal,build --locked --prefix none --format '{p}' | cut -d' ' -f1 | sort -u)"
+          if echo "$names" | grep -qE '^(car-scanner|gpui)'; then
             echo "::error::obdii depends on the app or on GPUI."
             exit 1
           fi
